@@ -339,7 +339,7 @@
     .pay-amount strong { display: block; color: var(--navy); font-size: 1.45rem; letter-spacing: -.04em; }
     .pay-amount span { display: block; margin-top: 2px; color: var(--green); font-size: .9rem; font-weight: 900; }
     .pay-estimate-grid {
-      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; margin-top: 14px;
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 9px; margin-top: 14px;
     }
     .pay-estimate-item { padding: 10px; border-radius: 11px; background: rgba(255,255,255,.78); }
     .pay-estimate-item span { display: block; color: var(--muted); font-size: .7rem; }
@@ -883,6 +883,7 @@
 
   <script>
     const BETA_TRACKER_URL = 'https://script.google.com/macros/s/AKfycbz-ZTA3IBu5Kmz7Fh7UIIVf9YB6W8qCjJllACUsl_mIh6WIsD8wgkATuP-c6Ust0-dQ/exec';
+    const GY_ADDL_PAY_RATE = 0.10;
     const DEFAULT_SETTINGS = {
       start: '',
       end: '',
@@ -1692,25 +1693,34 @@
       refreshExchangeRate(false);
     }
 
-    function calculatePayEstimate(workHours, paySettings) {
+    function calculatePayEstimate(workHours, coverageHours, paySettings) {
       const pay = Object.assign({}, DEFAULT_SETTINGS.pay, paySettings || {});
       const totalHours = Math.max(0, numberValue(workHours));
+      const gyHours = Math.max(0, numberValue(coverageHours));
       const minimumHours = Math.max(0, numberValue(pay.minimumHours));
       const minimumFee = Math.max(0, numberValue(pay.minimumFee));
       const excessRate = Math.max(0, numberValue(pay.excessRate));
       const usdToPhp = Math.max(0, numberValue(pay.usdToPhp));
       const excessHours = Math.max(0, totalHours - minimumHours);
       const excessPay = excessHours * excessRate;
-      const usdTotal = minimumFee + excessPay;
+      const baseHourlyRate = minimumHours > 0 ? minimumFee / minimumHours : 0;
+      const gyHourlyRate = baseHourlyRate * GY_ADDL_PAY_RATE;
+      const gyPay = gyHours * gyHourlyRate;
+      const usdTotal = minimumFee + excessPay + gyPay;
       const phpTotal = usdTotal * usdToPhp;
       return {
         totalHours: totalHours,
+        gyHours: gyHours,
         minimumHours: minimumHours,
         minimumFee: minimumFee,
         excessRate: excessRate,
         usdToPhp: usdToPhp,
         excessHours: excessHours,
         excessPay: excessPay,
+        baseHourlyRate: baseHourlyRate,
+        gyRate: GY_ADDL_PAY_RATE,
+        gyHourlyRate: gyHourlyRate,
+        gyPay: gyPay,
         usdTotal: usdTotal,
         phpTotal: phpTotal,
         rateMode: pay.exchangeRateMode === 'manual' ? 'manual' : 'automatic',
@@ -1726,7 +1736,7 @@
       const livePay = Object.assign({}, DEFAULT_SETTINGS.pay, state.settings.pay || {});
       // Keep the contract's historical payment rules, but use today's live
       // USD/PHP rate for the current estimate shown in Contract History.
-      return calculatePayEstimate(contract.totals && contract.totals.work, Object.assign({}, contractPay, {
+      return calculatePayEstimate(contract.totals && contract.totals.work, contract.totals && contract.totals.coverage, Object.assign({}, contractPay, {
         usdToPhp: livePay.usdToPhp,
         exchangeRateMode: livePay.exchangeRateMode,
         exchangeRateUpdatedAt: livePay.exchangeRateUpdatedAt,
@@ -1741,16 +1751,17 @@
       return calculateStoredPayEstimate(contract.totals, contractSettings, stored);
     }
 
-    function renderPayEstimate(workHours) {
+    function renderPayEstimate(workHours, coverageHours) {
       const root = document.getElementById('payEstimate');
       if (!root) return;
-      const estimate = calculatePayEstimate(workHours, state.settings.pay);
+      const estimate = calculatePayEstimate(workHours, coverageHours, state.settings.pay);
       const minimumRemaining = Math.max(0, estimate.minimumHours - estimate.totalHours);
       const threshold = minimumRemaining > 0
         ? '<span class="pay-status pending">' + hours(minimumRemaining) + 'h until minimum</span>'
         : '<span class="pay-status reached">Minimum hours reached</span>';
       const phpTotalLabel = estimate.usdToPhp > 0 ? '₱' + money(estimate.phpTotal) : 'Set PHP rate';
       const phpMinimumLabel = estimate.usdToPhp > 0 ? '₱' + money(estimate.minimumFee * estimate.usdToPhp) : '—';
+      const phpGyLabel = estimate.usdToPhp > 0 ? ' · ₱' + money(estimate.gyPay * estimate.usdToPhp) : '';
       const rateStatus = exchangeRateStatusMarkup();
 
       root.innerHTML =
@@ -1762,9 +1773,10 @@
           '<div class="pay-estimate-grid">' +
             '<div class="pay-estimate-item"><span>Minimum fee</span><strong>$' + money(estimate.minimumFee) + ' · ' + phpMinimumLabel + '</strong></div>' +
             '<div class="pay-estimate-item"><span>Excess hours</span><strong>' + hours(estimate.excessHours) + 'h × $' + money(estimate.excessRate) + ' = $' + money(estimate.excessPay) + '</strong></div>' +
+            '<div class="pay-estimate-item"><span>GY Add&#39;l Pay (10%)</span><strong>' + hours(estimate.gyHours) + 'h × $' + money(estimate.gyHourlyRate) + '/h = $' + money(estimate.gyPay) + phpGyLabel + '</strong></div>' +
             '<div class="pay-estimate-item"><span>Pay rule</span><strong>' + hours(estimate.minimumHours) + 'h minimum</strong></div>' +
           '</div>' +
-          '<div class="pay-note">' + threshold + rateStatus + '<span>Formula: minimum fee + excess hours × excess rate.</span></div>' +
+          '<div class="pay-note">' + threshold + rateStatus + '<span>Formula: minimum fee + excess hours × excess rate + GY Add&#39;l Pay (10% of base hourly rate × InCoverage hours).</span></div>' +
         '</div>';
     }
 
@@ -2324,8 +2336,17 @@
     }
 
     function calculateStoredPayEstimate(totals, settings, stored) {
-      const estimate = calculatePayEstimate(totals && totals.work, settings && settings.pay);
-      return Object.assign(estimate, stored && typeof stored === 'object' ? stored : {});
+      const estimate = calculatePayEstimate(totals && totals.work, totals && totals.coverage, settings && settings.pay);
+      const snapshot = stored && typeof stored === 'object' ? stored : {};
+      if (snapshot.usdToPhp !== undefined) {
+        estimate.usdToPhp = Math.max(0, numberValue(snapshot.usdToPhp));
+        estimate.phpTotal = estimate.usdTotal * estimate.usdToPhp;
+      }
+      estimate.rateMode = snapshot.rateMode ? String(snapshot.rateMode) : estimate.rateMode;
+      estimate.rateSource = snapshot.rateSource ? String(snapshot.rateSource) : estimate.rateSource;
+      estimate.rateUpdatedAt = snapshot.rateUpdatedAt ? String(snapshot.rateUpdatedAt) : estimate.rateUpdatedAt;
+      if (snapshot.capturedAt) estimate.capturedAt = String(snapshot.capturedAt);
+      return estimate;
     }
 
     function normalizeFinalEstimate(contract, payEstimate) {
@@ -2337,9 +2358,13 @@
       // immutable final-rate snapshot.
       if (!stored && !(contract && contract.archivedAt)) return null;
       return {
-        usdTotal: Math.max(0, numberValue(stored && stored.usdTotal !== undefined ? stored.usdTotal : payEstimate.usdTotal)),
-        phpTotal: Math.max(0, numberValue(stored && stored.phpTotal !== undefined ? stored.phpTotal : payEstimate.phpTotal)),
-        usdToPhp: Math.max(0, numberValue(stored && stored.usdToPhp !== undefined ? stored.usdToPhp : payEstimate.usdToPhp)),
+        usdTotal: Math.max(0, numberValue(payEstimate.usdTotal)),
+        phpTotal: Math.max(0, numberValue(payEstimate.phpTotal)),
+        usdToPhp: Math.max(0, numberValue(payEstimate.usdToPhp)),
+        gyHours: Math.max(0, numberValue(payEstimate.gyHours)),
+        gyPay: Math.max(0, numberValue(payEstimate.gyPay)),
+        gyHourlyRate: Math.max(0, numberValue(payEstimate.gyHourlyRate)),
+        baseHourlyRate: Math.max(0, numberValue(payEstimate.baseHourlyRate)),
         rateMode: stored && stored.rateMode ? String(stored.rateMode) : String(payEstimate.rateMode || 'automatic'),
         rateSource: stored && stored.rateSource ? String(stored.rateSource) : String(payEstimate.rateSource || ''),
         rateUpdatedAt: stored && stored.rateUpdatedAt ? String(stored.rateUpdatedAt) : String(payEstimate.rateUpdatedAt || ''),
@@ -2423,7 +2448,7 @@
       });
       const settings = mergeSettings(state.settings);
       const archivedAt = new Date().toISOString();
-      const payEstimate = calculatePayEstimate(official.work, settings.pay);
+      const payEstimate = calculatePayEstimate(official.work, official.coverage, settings.pay);
       return {
         id: makeId('contract'),
         start: isoDate(range.start),
@@ -2441,6 +2466,10 @@
           rateMode: payEstimate.rateMode,
           rateSource: payEstimate.rateSource,
           rateUpdatedAt: payEstimate.rateUpdatedAt,
+          gyHours: payEstimate.gyHours,
+          gyPay: payEstimate.gyPay,
+          gyHourlyRate: payEstimate.gyHourlyRate,
+          baseHourlyRate: payEstimate.baseHourlyRate,
           capturedAt: archivedAt
         },
         effectiveEndAt: contractEndBoundary(range).toISOString(),
@@ -2468,7 +2497,7 @@
           return dateInRange(parseDate(report.start), range);
         }),
         totals: totals,
-        payEstimate: calculatePayEstimate(totals.work, settings.pay),
+        payEstimate: calculatePayEstimate(totals.work, totals.coverage, settings.pay),
         finalEstimate: null,
         effectiveEndAt: contractEndBoundary(range).toISOString(),
         archivedAt: ''
@@ -2507,7 +2536,7 @@
         '</div>' +
         '<div class="contract-card-pay"><span>Current estimate · today&#39;s rate</span><strong>$' + money(currentEstimate.usdTotal) + '<em>₱' + money(currentEstimate.phpTotal) + '</em></strong></div>' +
         '<div class="contract-card-pay"><span>End contract estimate · rate at end</span>' + (endEstimate ? '<strong>$' + money(endEstimate.usdTotal) + '<em>₱' + money(endEstimate.phpTotal) + '</em></strong>' : '<strong class="muted">Pending until contract ends</strong>') + '</div>' +
-        '<div class="contract-card-meta"><span>Minimum $' + money(currentEstimate.minimumFee) + ' · Excess $' + money(currentEstimate.excessRate) + '/h</span><span>' + dataLabel + ': ' + contract.rows.length + ' StaffMe rows · ' + contract.manualEntries.length + ' manual entries</span><span>Today&#39;s USD/PHP: ' + currentRateLabel + '</span><span>' + endRateMeta + '</span><span>' + escapeHtml(formatPayoutEstimate(payout)) + '</span></div>' +
+        '<div class="contract-card-meta"><span>Minimum $' + money(currentEstimate.minimumFee) + ' · Excess $' + money(currentEstimate.excessRate) + '/h · GY Add&#39;l Pay $' + money(currentEstimate.gyPay) + '</span><span>' + dataLabel + ': ' + contract.rows.length + ' StaffMe rows · ' + contract.manualEntries.length + ' manual entries</span><span>Today&#39;s USD/PHP: ' + currentRateLabel + '</span><span>' + endRateMeta + '</span><span>' + escapeHtml(formatPayoutEstimate(payout)) + '</span></div>' +
         '</button>';
     }
 
@@ -2572,10 +2601,11 @@
             '<div class="detail-item"><span>InCoverage hours</span><strong>' + hours(contract.totals.coverage) + 'h</strong></div>' +
             '<div class="detail-item"><span>Weekend adherence</span><strong>' + hours(contract.totals.adherence) + 'h</strong></div>' +
             '<div class="detail-item"><span>Minimum fee</span><strong>$' + money(currentEstimate.minimumFee) + '</strong></div>' +
-            '<div class="detail-item"><span>Excess hourly rate</span><strong>$' + money(currentEstimate.excessRate) + '/h</strong></div>' +
+            '<div class="detail-item"><span>Excess hourly rate</span><strong>$' + money(currentEstimate.excessRate) + '/h</strong></div><div class="detail-item"><span>GY Add&#39;l Pay</span><strong>' + hours(currentEstimate.gyHours) + 'h × $' + money(currentEstimate.gyHourlyRate) + '/h<br>$' + money(currentEstimate.gyPay) + '</strong></div>' +
             '<div class="detail-item"><span>Current USD/PHP rate</span><strong>' + currentRateText + '<br>₱' + money(currentEstimate.usdToPhp) + '</strong></div>' +
             '<div class="detail-item"><span>End-date USD/PHP rate</span><strong>' + endRateText + (endEstimate ? '<br>₱' + money(endEstimate.usdToPhp) : '') + '</strong></div>' +
             (!current ? '<div class="detail-item"><span>End contract estimate captured</span><strong>$' + money(endEstimate.usdTotal) + '<br>₱' + money(endEstimate.phpTotal) + (endEstimate.capturedAt ? '<br><span class="muted">' + escapeHtml(formatDateTime(endEstimate.capturedAt)) + '</span>' : '') + '</strong></div>' : '') +
+            (!current ? '<div class="detail-item"><span>End-date GY Add&#39;l Pay</span><strong>' + hours(endEstimate.gyHours) + 'h × $' + money(endEstimate.gyHourlyRate) + '/h<br>$' + money(endEstimate.gyPay) + '</strong></div>' : '') +
             '<div class="detail-item"><span>Duty window</span><strong>' + escapeHtml(settings.start) + ' – ' + escapeHtml(settings.end) + '</strong></div>' +
             '<div class="detail-item"><span>Weekend adherence days</span><strong>' + settings.adherenceDays.map(dayName).join(', ') + '</strong></div>' +
             '<div class="detail-item"><span>StaffMe rows stored</span><strong>' + contract.rows.length + '</strong></div>' +
@@ -3578,7 +3608,7 @@
       const agreementWeeks = contractWeeks(range);
       const officialWeeks = officialAgreementWeeks(range);
       const officialSummary = summarizeOfficialWeeks(officialWeeks);
-      renderPayEstimate(termIsValid ? officialSummary.work : contractSummary.work);
+      renderPayEstimate(termIsValid ? officialSummary.work : contractSummary.work, termIsValid ? officialSummary.coverage : contractSummary.coverage);
       renderReportedWeeks(agreementWeeks);
       if (termIsValid) {
         const availableWeeks = officialWeeks.filter(function(week) {
@@ -3882,7 +3912,7 @@
             }).join('') + '</div><div class="field-help">Choose the days that count toward weekend adherence.</div></div>' +
             '<div class="week-label settings-section-label">Pay estimate</div>' +
             '<div class="field-grid"><div class="field"><label for="initialMinimumFee">Minimum fee (USD)</label><input id="initialMinimumFee" type="number" min="0" step=".01" value="' + escapeHtml(pay.minimumFee) + '" required></div><div class="field"><label for="initialExcessRate">Excess hourly rate (USD)</label><input id="initialExcessRate" type="number" min="0" step=".01" value="' + escapeHtml(pay.excessRate) + '" required></div></div>' +
-            '<div class="field-help">This sets the pay estimate shown on the dashboard. Other pay options can be adjusted later in Tracker Settings.</div>' +
+            '<div class="field-help">This sets the pay estimate shown on the dashboard. GY Add&#39;l Pay is calculated automatically at 10% of the base hourly rate for each InCoverage hour. Other pay options can be adjusted later in Tracker Settings.</div>' +
             '<div class="auth-error" id="initialSetupError" hidden></div>' +
             '<div class="modal-actions"><button type="button" class="btn btn-quiet" id="initialSetupLogout">Log out</button><span class="modal-spacer"></span><button type="submit" class="btn btn-primary">Save and continue</button></div>' +
           '</form>' +
@@ -4459,7 +4489,7 @@
             '<div class="field-grid"><div class="field"><label for="minimumPaidHours">Minimum paid hours</label><input id="minimumPaidHours" type="number" min="0" step=".01" value="' + pay.minimumHours + '" required></div><div class="field"><label for="minimumFee">Minimum fee (USD)</label><input id="minimumFee" type="number" min="0" step=".01" value="' + pay.minimumFee + '" required></div></div>' +
             '<div class="field-grid"><div class="field"><label for="excessRate">Excess/additional hourly rate (USD)</label><input id="excessRate" type="number" min="0" step=".01" value="' + pay.excessRate + '" required></div><div class="field"><label for="usdToPhp">USD to PHP rate</label><input id="usdToPhp" type="number" min="0" step=".01" value="' + pay.usdToPhp + '"' + (payMode === 'automatic' ? ' disabled' : '') + ' required></div></div>' +
             '<div class="field-grid"><div class="field"><label for="exchangeRateMode">USD to PHP rate source</label><select id="exchangeRateMode"><option value="automatic"' + (payMode === 'automatic' ? ' selected' : '') + '>Automatic (Google Finance)</option><option value="manual"' + (payMode === 'manual' ? ' selected' : '') + '>Manual</option></select></div><div class="field-help">Automatic mode updates the USD to PHP rate whenever Auto-refresh runs. The saved rate is used if the service is unavailable.</div></div>' +
-            '<div class="field-help">Example: 180 hours = $360 minimum. Every hour above 180 earns $2. The fallback rate is only used when automatic mode cannot update.</div>' +
+            '<div class="field-help">Example: 180 hours = $360 minimum. Every hour above 180 earns $2. GY Add&#39;l Pay is 10% of the base hourly rate for each InCoverage hour. The fallback rate is only used when automatic mode cannot update.</div>' +
             '<div class="modal-actions">' + (onboarding ? '' : '<button type="button" class="btn btn-quiet" id="newContractBtn">New contract</button>') + '<span class="modal-spacer"></span><button type="button" class="btn" id="cancelSettings">' + cancelLabel + '</button><button type="submit" class="btn btn-primary">' + saveLabel + '</button></div>' +
           '</form>' +
         '</div></div>';
