@@ -1,6 +1,6 @@
 # SMTracker by B. Belicario
 
-Manifest V3 Chrome/Edge extension for the SM work-hour tracker and CB compliance task timer.
+v0.5.29 Manifest V3 Chrome/Edge extension for the SM work-hour tracker and CB compliance task timer.
 
 The v0.5.28 runtime makes the extension's identity selection authoritative for dashboard imports. It sends rows only with an explicit verified Beta Tracker identity, while the dashboard no longer performs a second identity-review gate. Older rows that cannot be verified are preserved in the Time Tracker recovery history before they are excluded from cloud sync. It also gives an exact normalized Beta Tracker worker name priority when more than one saved identity profile can fuzzy-match the linked name, treats an empty/loading Hourly AHT table as a waiting state instead of reusing an old identity-blocked status, reconciles CB timing when the queue or browser disappears unexpectedly, and excludes assignments that the CB queue explicitly reports as dropped.
 
@@ -19,6 +19,9 @@ The v0.5.28 runtime makes the extension's identity selection authoritative for d
 - Shows local connection, setup, and identity status.
 
 ### Local testing tools
+
+- The popup includes **Open local review demo**, a bundled offline preview for reviewers and users who do not have access to the third-party StaffMe or CB systems.
+- The review demo is clearly labeled DEMO ONLY, uses sample values in memory, does not contact external sites, and does not write rows to extension storage.
 
 - On the Beta Tracker page or the Time Tracker dashboard, open DevTools Console and run `SMTrackerAdmin.open()` to open the local admin menu.
 - The menu shows the scan source, frame, parsed rows, stored rows, detected worker identity, stored identities, and consent state.
@@ -39,7 +42,7 @@ The v0.5.28 runtime makes the extension's identity selection authoritative for d
 - Detects “Task assignment has been dropped,” discards that task's live AHT without increasing completed-task or hourly AHT totals, keeps the overall session running, and waits for the next valid task.
 - Keeps multiple CB queue tabs from pausing each other.
 
-The extension does not read passwords, cookies, authentication tokens, general browsing history, private messages, images, or unrelated page content. It does not create demo rows.
+The extension does not read passwords, cookies, authentication tokens, general browsing history, private messages, images, or unrelated page content. The offline review demo uses sample values in memory only; it does not create demo rows or send data.
 
 ## Privacy
 
@@ -57,7 +60,8 @@ The Beta Tracker data-access notice asks for affirmative permission before readi
 4. Choose Load unpacked.
 5. Select the extracted folder that contains `manifest.json`.
 6. If already installed, click its Reload button.
-7. Open the Beta Tracker page and approve the on-page data-access notice.
-8. Open the CB queue and use the compact tracker strip.
+7. From the extension popup, choose **Open local review demo** to verify the offline preview.
+8. Open the Beta Tracker page and approve the on-page data-access notice.
+9. Open the CB queue and use the compact tracker strip.
 
 The dashboard remains empty until real Beta Tracker rows are received. The CB timer remains separate from the Beta Tracker hourly records.
