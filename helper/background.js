@@ -1,5 +1,5 @@
 const STORAGE_KEY = "smtrackerCbState";
-const STATE_VERSION = 4;
+const STATE_VERSION = 5;
 const AHT_HISTORY_KEY = "smtrackerCbAhtHistory";
 const QUEUE_HEARTBEAT_GAP_SECONDS = 4;
 
@@ -51,6 +51,7 @@ function normalizeHourlyHistory(raw) {
 }
 
 function normalizeState(raw) {
+  const previousVersion = Number(raw && raw.version || 0);
   const state = { ...cloneDefaultState(), ...(raw || {}) };
   state.hourly = normalizeHourlyHistory(raw && raw.hourly);
   state.queueTabs = raw && raw.queueTabs && typeof raw.queueTabs === "object" ? raw.queueTabs : {};
@@ -61,6 +62,11 @@ function normalizeState(raw) {
   if (state.pauseReason !== "queue" && state.pauseReason !== "manual") {
     state.pauseReason = state.paused ? "manual" : null;
   }
+
+  // v0.5.28 starts a fresh session after an extension update so stale
+  // session/task clocks cannot continue from an older browser run. Hourly
+  // completed-case history remains intact.
+  if (previousVersion < STATE_VERSION) resetSessionAfterLifecycle(state, nowSeconds());
   return state;
 }
 
@@ -80,8 +86,9 @@ async function readState() {
     await chrome.storage.local.set({ [AHT_HISTORY_KEY]: state.hourly });
   }
 
+  const needsStateMigration = Number(result[STORAGE_KEY] && result[STORAGE_KEY].version || 0) < STATE_VERSION;
   const changed = reconcilePersistedState(state, nowSeconds());
-  if (changed || !hasPersistentHistory) await writeState(state);
+  if (changed || !hasPersistentHistory || needsStateMigration) await writeState(state);
   return state;
 }
 
@@ -137,6 +144,25 @@ function clearPause(state) {
   state.pauseReason = null;
 }
 
+function resetSessionAfterLifecycle(state, resetAt) {
+  state.tracking = false;
+  state.paused = false;
+  state.pausedAt = null;
+  state.pauseReason = null;
+  state.sessionStartedAt = null;
+  state.currentTaskId = null;
+  state.currentTaskStartedAt = null;
+  state.lastObservedTaskId = null;
+  state.droppedTaskId = null;
+  state.queuePageOpen = false;
+  state.queueTabs = {};
+  state.pageVisible = false;
+  state.lastPageReadyAt = null;
+  state.totalActiveSeconds = 0;
+  state.lastEventAt = Number.isFinite(Number(resetAt)) ? Number(resetAt) : nowSeconds();
+  return state;
+}
+
 function pauseForQueueLoss(state, pausedAt) {
   if (!state.tracking || state.paused) return false;
   state.paused = true;
@@ -173,7 +199,8 @@ function reconcilePersistedState(state, now) {
   // shutting down. Do not let the persisted session continue across that gap.
   // The completed-task hourly history is intentionally left untouched here.
   if (!state.queuePageOpen && state.tracking && !state.paused && (state.currentTaskId || state.lastPageReadyAt)) {
-    if (pauseForQueueLoss(state, now)) changed = true;
+    resetSessionAfterLifecycle(state, now);
+    changed = true;
   }
 
   return changed;
@@ -380,9 +407,9 @@ async function updatePageStatus(message, sender) {
     if (!anotherQueueTabOpen) {
       state.lastPageReadyAt = null;
       state.pageVisible = false;
-      // Closing the queue pauses only the active timing state. Completed-task
-      // hourly averages remain in AHT_HISTORY_KEY for the next visit.
-      pauseForQueueLoss(state, now);
+      // Closing the last queue tab starts a fresh session next time. Completed
+      // hourly case/AHT history remains in AHT_HISTORY_KEY.
+      resetSessionAfterLifecycle(state, now);
     }
   }
   state.lastEventAt = now;
@@ -420,6 +447,9 @@ chrome.runtime.onInstalled.addListener(async () => {
 
 chrome.runtime.onStartup.addListener(async () => {
   const state = await readState();
+  if (state.tracking || state.sessionStartedAt || state.currentTaskId || state.queuePageOpen) {
+    resetSessionAfterLifecycle(state, nowSeconds());
+  }
   await writeState(state);
 });
 
@@ -436,8 +466,9 @@ chrome.tabs.onRemoved.addListener(async (tabId) => {
   if (!anotherQueueTabOpen) {
     state.lastPageReadyAt = null;
     state.pageVisible = false;
-    // A tab/browser/PC close must not erase completed-task AHT history.
-    pauseForQueueLoss(state, nowSeconds());
+    // A tab/browser/PC close starts a fresh session next time and never erases
+    // completed-task hourly AHT history.
+    resetSessionAfterLifecycle(state, nowSeconds());
   }
   await writeState(state);
 });
