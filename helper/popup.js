@@ -212,6 +212,10 @@ document.getElementById("open-queue").addEventListener("click", () => {
   chrome.tabs.create({ url: "https://chaturbate.com/compliance/queue/" });
 });
 
+document.getElementById("review-demo-button").addEventListener("click", () => {
+  chrome.tabs.create({ url: chrome.runtime.getURL("review-demo.html") });
+});
+
 chrome.storage.onChanged.addListener((changes, areaName) => {
   if (areaName !== "local") return;
   if (changes[CB_STORAGE_KEY]) {
