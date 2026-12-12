@@ -203,6 +203,9 @@
           <div class="compact-metric" title="Session elapsed">
             <span class="metric-icon">◷</span><span class="metric-label">Session</span><span class="metric-value" id="session">00:00:00</span>
           </div>
+          <div class="compact-metric" title="Total completed cases this hour; dropped assignments are excluded">
+            <span class="metric-icon">#</span><span class="metric-label">Cases</span><span class="metric-value green" id="cases">0</span>
+          </div>
           <div class="compact-metric" title="Current task AHT">
             <span class="metric-icon">⏱</span><span class="metric-label">Task AHT</span><span class="metric-value amber" id="task-timer">0.0s</span>
           </div>
@@ -227,6 +230,7 @@
     nextHour: shadow.getElementById("next-hour"),
     aht: shadow.getElementById("aht"),
     session: shadow.getElementById("session"),
+    cases: shadow.getElementById("cases"),
     trackingButton: shadow.getElementById("tracking-button"),
     pauseButton: shadow.getElementById("pause-button"),
     historyButton: shadow.getElementById("history-button"),
@@ -333,7 +337,7 @@
       .sort((a, b) => String(b.key).localeCompare(String(a.key)));
     rowElements.forEach((row, index) => {
       const item = items[index];
-      row.children[0].textContent = `${item.label} · ${item.completedTasks} tasks`;
+      row.children[0].textContent = `${item.label} · ${item.completedTasks} cases`;
       row.children[1].textContent = `Avg ${formatAht(item.totalSeconds, item.completedTasks)}`;
     });
   }
@@ -356,6 +360,7 @@
       : data.currentTaskId || data.lastObservedTaskId || "—";
     elements.taskTimer.textContent = formatSeconds(activeTaskSeconds);
     elements.nextHour.textContent = formatNextHourCountdown();
+    elements.cases.textContent = String(Math.max(0, Math.floor(Number(currentHour && currentHour.completedTasks || 0))));
     elements.aht.textContent = formatAht(
       currentHour && currentHour.totalSeconds,
       currentHour && currentHour.completedTasks
