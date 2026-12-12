@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>SMTracker Review Demo</title>
+    <link rel="stylesheet" href="review-demo.css">
+  </head>
+  <body>
+    <main class="shell">
+      <header class="hero">
+        <div>
+          <p class="eyebrow">SMTRACKER REVIEW DEMO</p>
+          <h1>Offline functionality preview</h1>
+          <p class="lead">This page demonstrates the local tracker behavior without connecting to StaffMe, Chaturbate, or any account.</p>
+        </div>
+        <span class="demo-badge">DEMO ONLY</span>
+      </header>
+
+      <section class="notice">
+        <strong>Safe review mode</strong>
+        <span>All values below are sample data held in this page only. Nothing is uploaded, synced, or saved as real work data.</span>
+      </section>
+
+      <div class="grid">
+        <section class="card">
+          <div class="card-heading">
+            <div>
+              <p class="eyebrow">STAFFME SOURCE PREVIEW</p>
+              <h2>Hourly data</h2>
+            </div>
+            <span class="status good">Sample ready</span>
+          </div>
+          <p class="muted">A preview of the normalized hourly rows that live mode reads from the visible Beta Tracker table.</p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Date</th><th>Time</th><th>Worker</th><th>Hours</th><th>Class</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>Dec 12, 2026</td><td>2:00 AM</td><td>Review User</td><td>1.00h</td><td><span class="pill teal">InCoverage</span></td></tr>
+                <tr><td>Dec 12, 2026</td><td>1:00 AM</td><td>Review User</td><td>0.92h</td><td><span class="pill teal">InCoverage</span></td></tr>
+                <tr><td>Dec 11, 2026</td><td>11:00 PM</td><td>Review User</td><td>1.00h</td><td><span class="pill gray">Outside duty</span></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="source-note">Live mode requires an authorized StaffMe account and an open hourly table.</div>
+        </section>
+
+        <section class="card">
+          <div class="card-heading">
+            <div>
+              <p class="eyebrow">CB TIMING PREVIEW</p>
+              <h2>Compliance task tracker</h2>
+            </div>
+            <span class="status good" id="tracking-status">Tracking</span>
+          </div>
+          <div class="task-line">
+            <span class="dot"></span>
+            <span id="task-id">112581553</span>
+            <span class="task-label" id="task-label">sample task</span>
+          </div>
+          <div class="metrics">
+            <div class="metric"><span>Session</span><strong id="session-time">00:03:12</strong></div>
+            <div class="metric"><span>Task AHT</span><strong id="task-aht">00:42.0</strong></div>
+            <div class="metric"><span>Hr Avg AHT</span><strong id="hour-aht">39.5s</strong></div>
+            <div class="metric"><span>Total cases</span><strong id="case-count">4</strong></div>
+          </div>
+          <div class="actions">
+            <button class="primary" id="complete-task">Complete sample task</button>
+            <button class="secondary" id="drop-task">Simulate dropped task</button>
+            <button class="quiet" id="reset-demo">Reset demo</button>
+          </div>
+          <p class="event" id="event-status">Ready. Complete or drop the sample task to verify the local behavior.</p>
+          <div class="source-note">Dropped assignments are discarded and do not increase Total cases or Hr Avg AHT.</div>
+        </section>
+      </div>
+
+      <section class="card verification">
+        <p class="eyebrow">WHAT THE REVIEWER CAN VERIFY</p>
+        <div class="checks">
+          <div><span>✓</span>Live timer updates every second</div>
+          <div><span>✓</span>Task completion increases hourly cases</div>
+          <div><span>✓</span>Average AHT recalculates after completion</div>
+          <div><span>✓</span>Dropped tasks are excluded from cases and AHT</div>
+          <div><span>✓</span>No network request or extension storage is used</div>
+        </div>
+      </section>
+
+      <footer>
+        SMTracker is an independent project. Live mode only reads the supported pages after the user has authorized access.
+      </footer>
+    </main>
+    <script src="review-demo.js"></script>
+  </body>
+</html>
