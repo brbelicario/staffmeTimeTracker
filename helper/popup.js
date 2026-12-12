@@ -42,6 +42,14 @@ function formatDuration(seconds) {
   return `${secs}s`;
 }
 
+function localHourKey(timestampMs = Date.now()) {
+  const date = new Date(timestampMs);
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}-${date.getHours()}`;
+}
+
 function formatAge(isoString) {
   if (!isoString) return "not synced yet";
   const ageSeconds = Math.max(0, (Date.now() - new Date(isoString).getTime()) / 1000);
@@ -150,9 +158,11 @@ function renderCb(state) {
   const aht = state.completedTasks
     ? formatDuration(state.totalActiveSeconds / state.completedTasks)
     : "—";
+  const currentHour = state.hourly && state.hourly[localHourKey()];
+  const cases = Math.max(0, Math.floor(Number(currentHour && currentHour.completedTasks || 0)));
   summaryElement.textContent = state.tracking
-    ? `${state.paused ? "Paused" : "Active"} · AHT ${aht} · ${state.queuePageOpen ? "Queue detected" : "Waiting for queue"}`
-    : "Open the CB queue to begin.";
+    ? `${state.paused ? "Paused" : "Active"} · ${cases} cases this hour · AHT ${aht} · ${state.queuePageOpen ? "Queue detected" : "Waiting for queue"}`
+    : `Open the CB queue to begin · ${cases} cases this hour.`;
 }
 
 let currentState = null;
