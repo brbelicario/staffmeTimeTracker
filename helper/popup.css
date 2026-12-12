@@ -21,3 +21,6 @@ button.muted { background: #252b35; color: #c9d1d9; }
 h2 { margin: 0 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: #8b949e; }
 p { margin: 5px 0; font-size: 11px; line-height: 1.4; color: #c9d1d9; }
 p.small { color: #6e7681; }
+
+
+button.demo { background: #0f766e; color: #ecfeff; }
